@@ -1,5 +1,17 @@
 #include <Arduino.h>
 #include <IRremote.hpp>
+#include <WiFi.h>
+#include <ESPmDNS.h>
+#include <WiFiUdp.h>
+#include <ArduinoOTA.h>
+
+// ========================================
+// CONFIGURACOES WI-FI E OTA
+// ========================================
+
+const char* ssid = "SENAI EDUCACIONAL";
+const char* password = "info@134";
+const char* hostnameOTA = "Controle-LG-ESP32"; // Nome que aparecera na IDE
 
 // ========================================
 // PINOS
@@ -56,9 +68,7 @@ bool tvMutada = false;
 // ========================================
 
 void enviarIR(uint8_t comando) {
-
   IrSender.sendNEC(LG_ADDRESS, comando, 0);
-
   Serial.print("Comando IR enviado: 0x");
   Serial.println(comando, HEX);
 }
@@ -68,41 +78,29 @@ void enviarIR(uint8_t comando) {
 // ========================================
 
 void powerTV() {
-
   enviarIR(CMD_POWER);
-
   tvLigada = !tvLigada;
-
   Serial.println("Power: ligar/desligar TV");
 }
 
 void volumeMais() {
-
   enviarIR(CMD_VOL_UP);
-
   Serial.println("Volume aumentado");
 }
 
 void volumeMenos() {
-
   enviarIR(CMD_VOL_DOWN);
-
   Serial.println("Volume diminuido");
 }
 
 void muteTV() {
-
   enviarIR(CMD_MUTE);
-
   tvMutada = !tvMutada;
-
   Serial.println("Mute acionado");
 }
 
 void alternarEntrada() {
-
   enviarIR(CMD_INPUT);
-
   Serial.println("Troca de entrada acionada");
 }
 
@@ -111,22 +109,16 @@ void alternarEntrada() {
 // ========================================
 
 bool pressionado(Botao &botao) {
-
   bool leitura = digitalRead(botao.pino);
 
   if (leitura != botao.ultimaLeitura) {
-
     botao.tempoDebounce = millis();
-
     botao.ultimaLeitura = leitura;
   }
 
   if ((millis() - botao.tempoDebounce) >= DEBOUNCE_MS) {
-
     if (leitura != botao.estadoAtual) {
-
       botao.estadoAtual = leitura;
-
       if (botao.estadoAtual == LOW) {
         return true;
       }
@@ -136,12 +128,58 @@ bool pressionado(Botao &botao) {
   return false;
 }
 
-// ========================================
-// SETUP
-// ========================================
+void configurarOTA() {
+  WiFi.mode(WIFI_STA);
+  WiFi.begin(ssid, password);
+
+  Serial.print("Conectando ao Wi-Fi");
+  unsigned long inicioTentativa = millis();
+  
+  // Tenta conectar por até 10 segundos (evita travar o controle caso o Wi-Fi caia)
+  while (WiFi.status() != WL_CONNECTED && (millis() - inicioTentativa < 10000)) {
+    delay(500);
+    Serial.print(".");
+  }
+
+  if (WiFi.status() == WL_CONNECTED) {
+    Serial.println("\nWi-Fi conectado!");
+    Serial.print("Endereco IP: ");
+    Serial.println(WiFi.localIP());
+
+    ArduinoOTA.setHostname(hostnameOTA);
+    // (Opcional) A linha abaixo configura uma senha para a atualização OTA. Se não quiser senha, comente ou remova esta linha.
+    ArduinoOTA.setPassword("tv123");
+
+    ArduinoOTA.onStart([]() {
+      String tipo = (ArduinoOTA.getCommand() == U_FLASH) ? "sketch" : "filesystem";
+      Serial.println("Iniciando atualizacao OTA (" + tipo + ")");
+    });
+
+    ArduinoOTA.onEnd([]() {
+      Serial.println("\nAtualizacao concluida! Reiniciando...");
+    });
+
+    ArduinoOTA.onProgress([](unsigned int progress, unsigned int total) {
+      Serial.printf("Progresso: %u%%\r", (progress / (total / 100)));
+    });
+
+    ArduinoOTA.onError([](ota_error_t error) {
+      Serial.printf("Erro [%u]: ", error);
+      if (error == OTA_AUTH_ERROR) Serial.println("Falha na autenticacao");
+      else if (error == OTA_BEGIN_ERROR) Serial.println("Falha ao iniciar");
+      else if (error == OTA_CONNECT_ERROR) Serial.println("Falha na conexao");
+      else if (error == OTA_RECEIVE_ERROR) Serial.println("Falha ao receber dados");
+      else if (error == OTA_END_ERROR) Serial.println("Falha ao finalizar");
+    });
+
+    ArduinoOTA.begin();
+    Serial.println("OTA pronto para receber atualizacoes!");
+  } else {
+    Serial.println("\nFalha no Wi-Fi. O controle funcionara normalmente sem OTA.");
+  }
+}
 
 void setup() {
-
   Serial.begin(115200);
 
   pinMode(Btn_Power, INPUT_PULLUP);
@@ -152,25 +190,22 @@ void setup() {
 
   IrSender.begin(pin_infraLed);
 
+  configurarOTA();
+
   Serial.println("==============================");
   Serial.println("CONTROLE REMOTO LG ESP32-S3");
   Serial.println("==============================");
-
   Serial.println("Transmissor IR: GPIO 6");
   Serial.println("Power: GPIO 14");
   Serial.println("Volume +: GPIO 13");
   Serial.println("Volume -: GPIO 12");
   Serial.println("Mute: GPIO 11");
   Serial.println("Entradas: GPIO 10");
-
   Serial.println("Controle iniciado!");
 }
 
-// ========================================
-// LOOP
-// ========================================
-
 void loop() {
+  ArduinoOTA.handle(); // Escuta pedidos de atualizacao sem bloquear os botoes
 
   if (pressionado(botaoPower)) {
     powerTV();
@@ -194,4 +229,3 @@ void loop() {
 }
 
 //! Que Deus te abencoe :)
-
