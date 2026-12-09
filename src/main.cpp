@@ -1,17 +1,17 @@
-
-#include <Arduino.h> 
+#include <Arduino.h>
 #include <IRremote.hpp>
 
 // ========================================
 // PINOS
 // ========================================
 
-const uint8_t IR_SEND_PIN = 21;
+const uint8_t pin_infraLed = 6;
 
-const uint8_t BTN_POWER = 42;
-const uint8_t BTN_VOL_UP = 41;
-const uint8_t BTN_MUTE = 40;
-const uint8_t BTN_INPUT = 39;
+const uint8_t Btn_Power = 14;
+const uint8_t Btn_Aumentar = 13;
+const uint8_t Btn_Diminuir = 12;
+const uint8_t Btn_Mutar = 11;
+const uint8_t Btn_Entradas = 10;
 
 // ========================================
 // CODIGOS LG NEC (CANDIDATOS)
@@ -21,11 +21,12 @@ const uint16_t LG_ADDRESS = 0x04;
 
 const uint8_t CMD_POWER = 0x08;
 const uint8_t CMD_VOL_UP = 0x02;
+const uint8_t CMD_VOL_DOWN = 0x03;
 const uint8_t CMD_MUTE = 0x09;
 const uint8_t CMD_INPUT = 0x0B;
 
 // ========================================
-// CONFIGURACAO DE DEBOUNCE
+// DEBOUNCE
 // ========================================
 
 const unsigned long DEBOUNCE_MS = 50;
@@ -37,13 +38,14 @@ struct Botao {
   unsigned long tempoDebounce;
 };
 
-Botao botaoPower = {BTN_POWER, HIGH, HIGH, 0};
-Botao botaoVolume = {BTN_VOL_UP, HIGH, HIGH, 0};
-Botao botaoMute = {BTN_MUTE, HIGH, HIGH, 0};
-Botao botaoInput = {BTN_INPUT, HIGH, HIGH, 0};
+Botao botaoPower = {Btn_Power, HIGH, HIGH, 0};
+Botao botaoVolume = {Btn_Aumentar, HIGH, HIGH, 0};
+Botao botaoVolumeDown = {Btn_Diminuir, HIGH, HIGH, 0};
+Botao botaoMute = {Btn_Mutar, HIGH, HIGH, 0};
+Botao botaoInput = {Btn_Entradas, HIGH, HIGH, 0};
 
 // ========================================
-// ESTADOS ESTIMADOS DA TV
+// ESTADOS ESTIMADOS
 // ========================================
 
 bool tvLigada = false;
@@ -54,30 +56,42 @@ bool tvMutada = false;
 // ========================================
 
 void enviarIR(uint8_t comando) {
+
   IrSender.sendNEC(LG_ADDRESS, comando, 0);
 
-  Serial.println("Comando IR enviado!");
+  Serial.print("Comando IR enviado: 0x");
+  Serial.println(comando, HEX);
 }
 
 // ========================================
-// FUNCOES DA TV
+// FUNCOES DOS BOTOES
 // ========================================
 
 void powerTV() {
+
   enviarIR(CMD_POWER);
 
   tvLigada = !tvLigada;
 
-  Serial.println("Power acionado");
+  Serial.println("Power: ligar/desligar TV");
 }
 
 void volumeMais() {
+
   enviarIR(CMD_VOL_UP);
 
   Serial.println("Volume aumentado");
 }
 
+void volumeMenos() {
+
+  enviarIR(CMD_VOL_DOWN);
+
+  Serial.println("Volume diminuido");
+}
+
 void muteTV() {
+
   enviarIR(CMD_MUTE);
 
   tvMutada = !tvMutada;
@@ -86,14 +100,14 @@ void muteTV() {
 }
 
 void alternarEntrada() {
+
   enviarIR(CMD_INPUT);
 
-  Serial.println("Entrada acionada");
+  Serial.println("Troca de entrada acionada");
 }
 
 // ========================================
-// LEITURA DO BOTAO COM DEBOUNCE
-// Retorna true uma unica vez por pressionamento
+// LEITURA DOS BOTOES COM DEBOUNCE
 // ========================================
 
 bool pressionado(Botao &botao) {
@@ -101,13 +115,16 @@ bool pressionado(Botao &botao) {
   bool leitura = digitalRead(botao.pino);
 
   if (leitura != botao.ultimaLeitura) {
+
     botao.tempoDebounce = millis();
+
     botao.ultimaLeitura = leitura;
   }
 
   if ((millis() - botao.tempoDebounce) >= DEBOUNCE_MS) {
 
     if (leitura != botao.estadoAtual) {
+
       botao.estadoAtual = leitura;
 
       if (botao.estadoAtual == LOW) {
@@ -127,19 +144,26 @@ void setup() {
 
   Serial.begin(115200);
 
-  pinMode(BTN_POWER, INPUT_PULLUP);
-  pinMode(BTN_VOL_UP, INPUT_PULLUP);
-  pinMode(BTN_MUTE, INPUT_PULLUP);
-  pinMode(BTN_INPUT, INPUT_PULLUP);
+  pinMode(Btn_Power, INPUT_PULLUP);
+  pinMode(Btn_Aumentar, INPUT_PULLUP);
+  pinMode(Btn_Diminuir, INPUT_PULLUP);
+  pinMode(Btn_Mutar, INPUT_PULLUP);
+  pinMode(Btn_Entradas, INPUT_PULLUP);
 
-  IrSender.begin(IR_SEND_PIN);
+  IrSender.begin(pin_infraLed);
 
-  Serial.println("Controle IR LG iniciado!");
-  Serial.println("LED IR: GPIO 21");
-  Serial.println("Power: GPIO 42");
-  Serial.println("Volume +: GPIO 41");
-  Serial.println("Mute: GPIO 40");
-  Serial.println("Input: GPIO 39");
+  Serial.println("==============================");
+  Serial.println("CONTROLE REMOTO LG ESP32-S3");
+  Serial.println("==============================");
+
+  Serial.println("Transmissor IR: GPIO 6");
+  Serial.println("Power: GPIO 14");
+  Serial.println("Volume +: GPIO 13");
+  Serial.println("Volume -: GPIO 12");
+  Serial.println("Mute: GPIO 11");
+  Serial.println("Entradas: GPIO 10");
+
+  Serial.println("Controle iniciado!");
 }
 
 // ========================================
@@ -156,6 +180,10 @@ void loop() {
     volumeMais();
   }
 
+  if (pressionado(botaoVolumeDown)) {
+    volumeMenos();
+  }
+
   if (pressionado(botaoMute)) {
     muteTV();
   }
@@ -165,5 +193,5 @@ void loop() {
   }
 }
 
-
 //! Que Deus te abencoe :)
+
